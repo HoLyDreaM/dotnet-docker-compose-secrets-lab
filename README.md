@@ -18,13 +18,13 @@ Docker Compose secrets, ASP.NET Core **Key-per-file** yapılandırması ve güve
 | 4. Erişimi servis bazında sınırlandırın | `api` yalnızca veritabanı + ödeme anahtarını, `telemetry` yalnızca kendi belirtecini görür (`GET /secrets/visible`) |
 | 5. .NET Key-per-file yapılandırmasını kurun | `AddDockerSecrets()` → `AddKeyPerFile("/run/secrets", optional: true)`; `ConnectionStrings__Main` → `ConnectionStrings:Main`; eksik secret'ta maskelenmiş başlatma hatası |
 | 6. Build-time ve runtime sırlarını ayırın | `RUN --mount=type=secret,id=nuget_token` ile build secret yalnızca restore adımında; runtime secret container başlarken bağlanır |
-| 7. Rotasyon, gözlem ve olay müdahalesi | `SecretRotationTracker` değişen anahtar **adını** loglar; `PaymentApiClient` önbelleğe aldığı eski anahtarla kalır ve `restartRequired` döner; CI'da gitleaks + imaj kanarya kontrolü |
+| 7. Rotasyon, gözlem ve olay müdahalesi | `SecretRotationTracker` değişen anahtar **adını** loglar; `PaymentApiClient` önbelleğe aldığı eski anahtarla kalır ve `restartRequired` döner; `verify-no-leak.ps1` ile sızıntı kontrolü |
 
 ## Mimari
 
 ```mermaid
 flowchart LR
-    subgraph Host["Host / CI (repoda değil)"]
+    subgraph Host["Host (repoda değil)"]
         F1["secrets/db_connection.txt"]
         F2["secrets/payment_api_key.txt"]
         E1["TELEMETRY_TOKEN (.env / ortam)"]
@@ -76,8 +76,6 @@ scripts/init-secrets.ps1|.sh        # rastgele yerel secret üretimi
 scripts/verify-no-leak.ps1          # imaj/env/log/HTTP/git sızıntı kontrolü
 Dockerfile                          # BuildKit secret mount, root olmayan kullanıcı
 docker-compose.yml                  # file + environment kaynakları, servis bazlı erişim
-.github/workflows/ci.yml            # test, gitleaks, imaj kanarya kontrolü
-.gitleaks.toml
 ```
 
 ## Gereksinimler
@@ -243,7 +241,7 @@ Uygulama `http://0.0.0.0:5260` üzerinde dinler. Alternatif olarak container dü
 
 * **Linux/macOS:** `init-secrets.sh` klasörü `0700`, dosyaları `0644` yapar. Compose (swarm dışı) `uid`/`gid`/`mode` ayarlarını uygulamaz; container içindeki root olmayan kullanıcının (`APP_UID`) okuyabilmesi için dosya okunabilir olmalıdır. Host tarafındaki koruma klasör izniyle sağlanır.
 * **Windows:** `secrets` klasörünün NTFS izinlerinin yalnızca geliştirici hesabına açık olduğunu kontrol edin.
-* **CI:** Secret'ı kalıcı çalışma alanına değil, iş süresince üretilen ve iş sonunda silinen geçici dosyaya yazın (`ci.yml` içindeki `RUNNER_TEMP` örneği).
+* **CI ortamında:** Secret'ı kalıcı çalışma alanına değil, iş süresince üretilen ve iş sonunda silinen geçici dosyaya yazın.
 
 ## Testlerin Çalıştırılması
 
@@ -260,15 +258,6 @@ Testler her senaryo için geçici bir dizini `/run/secrets` gibi kullanır ve uy
 5. `api` iki dosyayı, `telemetry` yalnızca kendi belirtecini görür
 6. Dosya değişince yapılandırma güncellenir, önbellekli istemci `restartRequired` döner; yeniden başlatma sonrası yeni anahtar kullanılır
 7. Bağlantı dizesi incelemesi parolayı döndürmez
-
-## CI Hattı
-
-`.github/workflows/ci.yml`:
-
-* `permissions: contents: read` — job izinleri en az yetkiyle
-* `test` — restore, build, test
-* `secret-scan` — gitleaks ile tüm commit geçmişi taraması (`.gitleaks.toml` yalnızca test/örnek sahte değerlerini muaf tutar)
-* `docker-image` — rastgele bir **kanarya** build secret'ı ile imaj derlenir; kanaryanın imaj geçmişinde, imaj ayarlarında ve dosya sisteminde bulunmadığı doğrulanır
 
 ## Production Ortamı İçin Dikkat Edilecekler
 
