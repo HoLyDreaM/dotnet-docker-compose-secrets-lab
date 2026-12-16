@@ -1,0 +1,14 @@
+title = "dotnet-docker-compose-secrets-lab gitleaks yapılandırması"
+
+[extend]
+useDefault = true
+
+# Test sabitleri ve örnek dosyalar bilerek "secret'a benzeyen" sahte değerler içerir.
+# Gerçek secret dosyaları (secrets/*.txt, .env) zaten .gitignore ile repoya girmez.
+[allowlist]
+description = "Sahte test ve örnek değerleri"
+paths = [
+  '''tests/.*''',
+  '''secrets/.*\.example$''',
+  '''\.env\.example$''',
+]

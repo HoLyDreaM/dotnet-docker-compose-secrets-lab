@@ -1,0 +1,65 @@
+name: secrets-lab
+
+# Aynı imaj iki rolde çalışır; her servis yalnızca kendisine verilen secret dosyasını görür.
+x-app-build: &app-build
+  context: .
+  dockerfile: Dockerfile
+  # Adım 6: build-time secret. Runtime secret'larından ayrı kaynaktır.
+  secrets:
+    - nuget_token
+  args:
+    PRIVATE_FEED_URL: ${PRIVATE_FEED_URL:-}
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *hardening
+    build: *app-build
+    image: secrets-lab-api:local
+    environment:
+      App__Role: api
+      Secrets__Required: "ConnectionStrings:Main,PaymentApi:ApiKey"
+    # Adım 3-4: secret, /run/secrets/<target> yoluna dosya olarak bağlanır.
+    # target adındaki "__" .NET tarafında ":" olur (ConnectionStrings__Main -> ConnectionStrings:Main).
+    secrets:
+      - source: db_connection
+        target: ConnectionStrings__Main
+      - source: payment_api_key
+        target: PaymentApi__ApiKey
+    ports:
+      - "5260:8080"
+
+  telemetry:
+    <<: *hardening
+    build: *app-build
+    image: secrets-lab-api:local
+    environment:
+      App__Role: telemetry
+      Secrets__Required: "Telemetry:Token"
+    # Telemetri yardımcısı veritabanı parolasını ve ödeme anahtarını GÖRMEZ.
+    secrets:
+      - source: telemetry_token
+        target: Telemetry__Token
+    ports:
+      - "5261:8080"
+
+# Adım 3: secret kaynakları. Dosyalar git'e girmez (bkz. .gitignore, scripts/init-secrets.*).
+secrets:
+  db_connection:
+    file: ./secrets/db_connection.txt
+  payment_api_key:
+    file: ./secrets/payment_api_key.txt
+  telemetry_token:
+    # Host ortamından (veya yerel .env dosyasından) alınır; CI'da iş süresince üretilen geçici değer.
+    environment: TELEMETRY_TOKEN
+  nuget_token:
+    file: ./secrets/nuget_token.txt

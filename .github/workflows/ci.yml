@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Adım 6: job izinleri en az yetkiyle sınırlandırılır.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --no-build -c Release
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Adım 7: kaynak taraması — commit geçmişinde secret var mı?
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker-image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Build-time secret yalnızca bu job süresince var olan geçici bir dosyadan bağlanır.
+      # Gerçek projede değer repository secret'ından yazılır; burada rastgele bir "kanarya" değeri
+      # kullanılır ve imajın hiçbir yerinde görünmediği doğrulanır.
+      - name: Geçici build secret dosyası (kanarya)
+        run: |
+          umask 077
+          CANARY="canary_$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"
+          echo "::add-mask::$CANARY"
+          printf '%s' "$CANARY" > "$RUNNER_TEMP/nuget_token"
+          echo "CANARY=$CANARY" >> "$GITHUB_ENV"
+
+      - name: İmajı derle (BuildKit secret mount)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: secrets-lab-api:ci
+          secret-files: |
+            nuget_token=${{ runner.temp }}/nuget_token
+
+      - name: İmaj geçmişinde ve dosya sisteminde kanarya olmadığını doğrula
+        run: |
+          if docker history --no-trunc secrets-lab-api:ci | grep -F "$CANARY"; then
+            echo "Build secret imaj geçmişine sızdı" >&2; exit 1
+          fi
+          if docker image inspect secrets-lab-api:ci | grep -F "$CANARY"; then
+            echo "Build secret imaj ayarlarına sızdı" >&2; exit 1
+          fi
+          docker create --name leak-check secrets-lab-api:ci >/dev/null
+          if docker export leak-check | tar -xO 2>/dev/null | grep -aF "$CANARY" >/dev/null; then
+            echo "Build secret imaj dosya sistemine sızdı" >&2; exit 1
+          fi
+          docker rm leak-check >/dev/null
+          echo "İmaj geçmişi, ayarları ve dosya sistemi temiz."
+
+      - name: Geçici secret dosyasını temizle
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nuget_token"
