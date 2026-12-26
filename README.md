@@ -1,4 +1,4 @@
-İlgili makale: [Docker Compose Secrets Yönetimi: 7 Adımda Güvenli .NET Dağıtımı](https://www.mehmet-ozdemir.com.tr/docker-compose-secrets-yonetimi/)
+İlgili makale: [Docker Compose Secrets Yönetimi: 7 Adımda Güvenli .NET Dağıtımı](https://www.mehmet-ozdemir.com.tr/docker-compose-secrets-yonetimi-7-adimda-guvenli-net-dagitimi/)
 
 # Docker Compose Secrets Lab (.NET 8)
 
@@ -289,7 +289,7 @@ Testler her senaryo için geçici bir dizini `/run/secrets` gibi kullanır ve uy
 
 ### Docker Compose Secrets Yönetimi: 7 Adımda Güvenli .NET Dağıtımı
 
-https://www.mehmet-ozdemir.com.tr/docker-compose-secrets-yonetimi/
+https://www.mehmet-ozdemir.com.tr/docker-compose-secrets-yonetimi-7-adimda-guvenli-net-dagitimi/
 
 İlgili diğer örnek projeler:
 

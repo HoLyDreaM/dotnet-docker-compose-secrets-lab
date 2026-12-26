@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 — 2026-12-26
+
+* İlgili makale bağlantıları blogdaki güncel adreslerle değiştirildi
+
 ## 1.0.1 — 2026-12-16
 
 * GitHub Actions iş akışı (`.github/workflows/ci.yml`) ve `.gitleaks.toml` kaldırıldı; proje yerelde çalıştırılan bir örnek olarak kalır
